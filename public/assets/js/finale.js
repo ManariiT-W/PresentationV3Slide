@@ -1,0 +1,47 @@
+/* Extension du moteur officiel. Utilise le vrai SVG de la diapo 10, sans capture de remplacement. */
+(()=>{
+'use strict';
+const root=stage, asset=name=>new URL('assets/media/'+name,document.baseURI).href;
+const hit=document.createElement('button');hit.id='zeno-finale-hit';hit.type='button';hit.title='Lancer la démonstration ZENO';hit.setAttribute('aria-label','Traverser la porte et lancer la publicité');root.append(hit);
+const layer=document.createElement('section');layer.id='zeno-finale';layer.setAttribute('aria-label','Démonstration publicitaire ZENO');layer.setAttribute('aria-hidden','true');
+layer.innerHTML=`<img id="zeno-finale-poster" alt="" src="${asset('premiere-image.jpg')}"><video id="zeno-finale-video" preload="auto" playsinline src="${asset('publicite-finale-v3.mp4')}"></video><div id="zeno-finale-end"><div class="arch"></div><div class="content"><h1>ZENO</h1><small>Imaginez · Créez · Partagez</small><p>Merci pour votre attention.</p><div class="partners"><div class="logoCard tf"><img src="${asset('logo-tahiti-formation.webp')}" alt="Tahiti Formation"></div><div class="logoCard sefi"><img src="${asset('logo-service-emploi.jpg')}" alt="Service de l’Emploi"></div></div></div></div><button id="zeno-finale-error" hidden>Lire la publicité</button><span id="zeno-finale-status" aria-live="polite"></span>`;
+root.append(layer);
+const poster=layer.querySelector('img'),video=layer.querySelector('video'),end=layer.querySelector('#zeno-finale-end'),err=layer.querySelector('button'),status=layer.querySelector('#zeno-finale-status');
+let mode='idle',token=0,raf=0,source=null,fo=null,wasPaused=false,oldTransform='',oldOrigin='',oldWill='',lastFrame=-1;const D=4700,LEAD=4.8,Z=8.75,NS='http://www.w3.org/2000/svg',X=360,Y=200,OX=213,OY=29,OW=294,OH=328;
+const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>{x=clamp(x);return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t;
+const mask=document.createElement('canvas');mask.width=147;mask.height=164;const mc=mask.getContext('2d'),pixels=mc.createImageData(mask.width,mask.height),field=new Float32Array(mask.width*mask.height);
+function hash(x,y){let a=Math.sin(x*127.1+y*311.7)*43758.5453123;return a-Math.floor(a)}
+function noise(x,y){let ix=Math.floor(x),iy=Math.floor(y),fx=smooth(x-ix),fy=smooth(y-iy);return mix(mix(hash(ix,iy),hash(ix+1,iy),fx),mix(hash(ix,iy+1),hash(ix+1,iy+1),fx),fy)}
+for(let y=0;y<mask.height;y++)for(let x=0;x<mask.width;x++){const d=Math.hypot((x-82)/85,(y-82)/88);field[y*mask.width+x]=clamp(.56*d+noise(x/8.5,y/8.5)*.23+noise(x/2,y/2)*.1+(y>125?.10:y>65?.03:-.035));}
+function ui(){status.textContent=mode;const show=index===9&&started&&!busy&&$('menu').hidden&&mode==='idle'&&active;hit.style.display=show?'block':'none';if(show){try{const a=active.contentDocument.querySelector('#opening path'),m=a.getScreenCTM(),b=a.getBBox(),r=root.getBoundingClientRect(),f=active.getBoundingClientRect();Object.assign(hit.style,{left:(f.left-r.left+m.e+b.x*m.a)+'px',top:(f.top-r.top+m.f+b.y*m.d)+'px',width:b.width*m.a+'px',height:b.height*m.d+'px'});}catch{hit.style.display='none'}}}
+function sync(){ui();}
+new MutationObserver(sync).observe($('count'),{childList:true,subtree:true,characterData:true});new MutationObserver(sync).observe($('menu'),{attributes:true,attributeFilter:['hidden']});window.addEventListener('resize',sync);
+// Le moteur met à jour le compteur juste avant busy=false : laisser le clic se réactiver après ce cycle.
+new MutationObserver(()=>requestAnimationFrame(sync)).observe($('count'),{childList:true,subtree:true,characterData:true});
+function close(){if(mode==='idle')return;token++;cancelAnimationFrame(raf);video.pause();try{video.currentTime=0}catch{};video.classList.remove('playing');poster.style.opacity=0;end.classList.remove('show');err.hidden=true;err.textContent='Lire la publicité';fo?.remove();fo=null;if(source){source.style.transform=oldTransform;source.style.transformOrigin=oldOrigin;source.style.willChange=oldWill;if(!wasPaused&&source===active)source.contentWindow.__zeno.resume();}source=null;mode='idle';layer.classList.remove('open');layer.setAttribute('aria-hidden','true');root.classList.remove('zeno-finale-active');ui();}
+function setMode(s){mode=s;ui()}
+// Lecture avec son demandée dans le geste utilisateur, avant toute attente.
+function failure(e){console.warn('ZENO média:',e,video.error);err.hidden=false;err.textContent=e?.name==='NotAllowedError'?'Lire la publicité avec le son':video.error?'Vidéo indisponible · réessayer':'Reprendre la publicité';status.textContent=e?.name==='NotAllowedError'?'Lecture bloquée par le navigateur.':`Erreur média : ${video.error?.code||e?.name||'inconnue'}`;}
+function playFilm(id){if(id!==token)return;setMode('film');if(!video.paused){video.classList.add('playing');err.hidden=true;}}
+function retry(){const id=token;if(mode!=='transition'&&mode!=='film')return;err.hidden=true;if(video.error){video.load();}if(mode==='film'&&video.currentTime<LEAD){try{video.currentTime=LEAD}catch{}}video.play().then(()=>{if(id===token){err.hidden=true;if(mode==='film')video.classList.add('playing');}}).catch(e=>{if(id===token)failure(e)});}
+function launch(){if(mode!=='idle'||index!==9||busy||!active||!$('menu').hidden)return;if(!poster.complete||!poster.naturalWidth){notice('La publicité se prépare. Réessaie dans un instant.');return;}source=active;wasPaused=paused;const doc=source.contentDocument,api=source.contentWindow.__zeno,land=doc.getElementById('livingLandscape'),svg=land?.ownerSVGElement;if(!svg){notice('La porte est indisponible.');return;}
+// Attendre la fin de l’animation financière si nécessaire : ne pas remplacer des chiffres en cours de révélation.
+if(Number(doc.getElementById('closing')?.style.opacity||0)<.99){notice('Attends la fin de la révélation de la diapo 10.');return;}
+api.pause();oldTransform=source.style.transform;oldOrigin=source.style.transformOrigin;oldWill=source.style.willChange;source.style.transformOrigin='0 0';source.style.willChange='transform';
+const mat=svg.getScreenCTM(),fr=source.getBoundingClientRect(),sr=root.getBoundingClientRect(),w=sr.width,h=sr.height,scale=mat.a,tx=fr.left-sr.left+mat.e+X*scale,ty=fr.top-sr.top+mat.f+Y*mat.d;
+fo=doc.createElementNS(NS,'foreignObject');for(const [k,v] of Object.entries({x:OX,y:OY,width:OW,height:OH,'pointer-events':'none'}))fo.setAttribute(k,v);const c=doc.createElement('canvas');c.width=OW*2;c.height=OH*2;c.style.cssText='display:block;width:294px;height:328px';fo.append(c);land.after(fo);const ctx=c.getContext('2d');const draw=(p,z)=>{const reveal=smooth((p-.25)/.58);if(reveal<=0)return;const fit=smooth((p-.35)/.65),vw=mix(560,w/(scale*Z),fit),vh=vw*h/w;ctx.setTransform(2,0,0,2,0,0);ctx.globalCompositeOperation='source-over';ctx.clearRect(0,0,OW,OH);const r=Math.max(vw/poster.naturalWidth,vh/poster.naturalHeight),dw=poster.naturalWidth*r,dh=poster.naturalHeight*r;ctx.drawImage(poster,X-OX-dw/2,Y-OY-dh/2,dw,dh);if(reveal<.999){for(let i=0;i<field.length;i++)pixels.data[i*4+3]=Math.round(255*smooth((reveal-field[i]+.09)/.18));mc.putImageData(pixels,0,0);ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0,OW,OH);ctx.globalCompositeOperation='source-over';}};
+root.classList.add('zeno-finale-active');layer.classList.add('open');layer.setAttribute('aria-hidden','false');setMode('transition');const id=++token;lastFrame=-1;
+// Le MP4 contient 4,8 s de première image fixe et de silence : le montage original suit sans interruption.
+video.muted=false;video.volume=1;err.hidden=true;try{video.currentTime=reduce?LEAD:0}catch{}
+video.play().catch(e=>{if(id===token)failure(e)});
+setTimeout(()=>{if(id===token&&mode==='transition'&&video.currentTime<.04&&err.hidden)notice('Chargement de la publicité…');},1200);
+
+function frame(now){if(id!==token)return;const p=reduce?1:clamp(video.currentTime*1000/D),motion=smooth((p-.08)/.92),z=Math.exp(Math.log(Z)*motion),cx=mix(w/2,tx,motion),cy=mix(h/2,ty,motion);source.style.transform=`matrix(${z},0,0,${z},${w/2-cx*z},${h/2-cy*z})`;if(now-lastFrame>=30||p===1){draw(p,z);lastFrame=now;}poster.style.opacity=String(smooth((p-.91)/.09));if(p<1)raf=requestAnimationFrame(frame);else playFilm(id);}
+raf=requestAnimationFrame(frame);
+}
+video.addEventListener('ended',()=>{if(mode==='film'){setMode('end');end.classList.add('show')}});video.addEventListener('error',()=>{if(mode==='film'||mode==='transition')failure(video.error);});err.onclick=retry;hit.onclick=launch;
+window.addEventListener('keydown',e=>{if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;const k=e.key.toLowerCase();if(mode!=='idle'){if(k==='f'){e.preventDefault();e.stopImmediatePropagation();full();return;}if(['escape','r','arrowleft','pageup','arrowright','pagedown',' ','enter','p','g','m','home','end','s','h','d','q'].includes(k)){if(e.target===err&&(k==='enter'||k===' '))return;e.preventDefault();e.stopImmediatePropagation();if(['escape','r','arrowleft','pageup'].includes(k))close();else if(k==='p'&&['film','transition'].includes(mode)){if(video.paused)retry();else video.pause();}}return;}if(index===9&&started&&!busy&&$('menu').hidden&&['arrowright','pagedown',' '].includes(k)){e.preventDefault();e.stopImmediatePropagation();launch();}},true);
+// Pause sur changement d’onglet ; pas de reprise sonore inattendue.
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&['film','transition'].includes(mode)){video.pause();err.hidden=false;err.textContent='Reprendre la publicité';}});
+window.__zenoFinale={get mode(){return mode},launch,close};ui();
+})();
